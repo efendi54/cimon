@@ -7,7 +7,6 @@ set -euo pipefail
 trap 'echo; read -n 1 -s -r -p "Press any key to close this window..."; echo' EXIT
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-# GH_HOST, GH_OWNER, GH_REPO and WORKSPACE_FOLDER: from the environment or scripts/cimon.env
 source "$SCRIPT_DIR/load_env.sh"
 CIMON_CACHE_DIR=${HOME}/.cache/cimon
 CIMON_VIZ_OUTPUT_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd)/out/visualizations"
@@ -48,8 +47,6 @@ for wf in "${wf_files[@]}"; do
     break
   fi
 done
-
-# "$SCRIPT_DIR/filter_merge_queue_failures.sh"
 
 
 popd >/dev/null

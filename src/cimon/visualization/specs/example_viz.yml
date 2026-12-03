@@ -1,0 +1,10 @@
+# Finished jobs (successful or failed) that started within the last 7 days.
+# "today-7d" / "today_end" are resolved when the spec is loaded, see
+# docs/references/workflow-query.md#relative-date-placeholders
+all:
+  - column: job_conclusion
+    op: in
+    value: [success, failure]
+  - column: job_started_at
+    op: between
+    value: ["today-7d", "today_end"]

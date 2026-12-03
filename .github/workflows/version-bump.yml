@@ -1,0 +1,110 @@
+name: Version bump
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: version-bump-main
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out latest main and tags
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@e06108dd0aef18192324c70427afc47652e63a82 # v7.5.0
+        with:
+          version: "0.11.14"
+
+      - name: Check for release-worthy commits
+        id: changes
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          current_version="$(uv run --locked --only-group dev cz version --project)"
+          current_tag="v${current_version}"
+          if ! git rev-parse --verify --quiet "refs/tags/${current_tag}^{commit}" >/dev/null; then
+            echo "::error::Current version tag ${current_tag} is missing."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$current_tag" HEAD; then
+            echo "::error::Current version tag ${current_tag} is not an ancestor of main."
+            exit 1
+          fi
+          if [ "$(git rev-parse HEAD)" = "$(git rev-parse "${current_tag}^{commit}")" ]; then
+            echo "Current main is already tagged ${current_tag}; nothing to bump."
+            echo "bump=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if ! uv run --locked --only-group dev cz check --rev-range "${current_tag}..HEAD"; then
+            echo "::error::Commit validation failed for ${current_tag}..HEAD. Check the output above; invalid commit messages must be corrected before version bumping."
+            exit 1
+          fi
+
+          messages="$(git log --format=%B "${current_tag}..HEAD")"
+          if grep -E '^((feat|fix)(\(.+\))?!?|[[:alnum:]_]+(\(.+\))?!|BREAKING[ -]CHANGE):' <<< "$messages" >/dev/null; then
+            echo "bump=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No feat, fix, or breaking change since ${current_tag}; nothing to bump."
+            echo "bump=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Test
+        if: steps.changes.outputs.bump == 'true'
+        run: uv run --locked --group test --extra viz pytest --random-order-bucket=global -n auto
+
+      - name: Bump version
+        if: steps.changes.outputs.bump == 'true'
+        id: bump
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          uv run --locked --only-group dev cz bump --yes
+          new_version="$(uv run --locked --only-group dev cz version --project)"
+          echo "version=$new_version" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub App token
+        if: steps.changes.outputs.bump == 'true'
+        id: app-token
+        uses: actions/create-github-app-token@f8d387b68d61c58ab83c6c016672934102569859 # v3.0.0
+        with:
+          app-id: ${{ vars.CIMON_BUMP_APP_ID }}
+          private-key: ${{ secrets.CIMON_BUMP_APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      - name: Push bump commit and tag
+        if: steps.changes.outputs.bump == 'true'
+        shell: bash
+        env:
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          NEW_VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          set -euo pipefail
+          auth="$(printf 'x-access-token:%s' "$APP_TOKEN" | base64 -w 0)"
+          echo "::add-mask::$auth"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL}/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
+          export GIT_TERMINAL_PROMPT=0
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/v${NEW_VERSION}:refs/tags/v${NEW_VERSION}"

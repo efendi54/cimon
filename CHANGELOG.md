@@ -15,9 +15,3 @@
 ### Feat
 
 - first real version
-
-## v0.0.1 (2026-12-03)
-
-### Feat
-
-- first shot

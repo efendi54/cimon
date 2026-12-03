@@ -3,6 +3,8 @@
 [![Python](https://img.shields.io/badge/python-%3E%3D3.10%2C%20%3C3.14-blue?logo=python)](./pyproject.toml)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![Pyrefly](https://img.shields.io/badge/types-Pyrefly-blue)](https://pyrefly.org/)
+[![Poe the Poet](https://img.shields.io/badge/tasks-Poe%20the%20Poet-blue)](https://poethepoet.natn.io/)
 [![Commitizen](https://img.shields.io/badge/commitizen-friendly-brightgreen.svg)](https://commitizen-tools.github.io/commitizen/)
 [![prek](https://img.shields.io/badge/hooks-prek-brightgreen)](https://prek.j178.dev/)
 [![actionlint](https://img.shields.io/badge/actionlint-GitHub%20Actions-blue?logo=githubactions)](https://github.com/rhysd/actionlint)

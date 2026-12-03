@@ -4,7 +4,7 @@
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Commitizen](https://img.shields.io/badge/commitizen-friendly-brightgreen.svg)](https://commitizen-tools.github.io/commitizen/)
-[![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen?logo=pre-commit)](https://pre-commit.com/)
+[![prek](https://img.shields.io/badge/hooks-prek-brightgreen)](https://prek.j178.dev/)
 [![actionlint](https://img.shields.io/badge/actionlint-GitHub%20Actions-blue?logo=githubactions)](https://github.com/rhysd/actionlint)
 
 [![Bug Report](https://img.shields.io/badge/Bug%20Report-blue?style=flat&logo=github&labelColor=000)](https://github.com/efendi54/cimon/issues/new?assignees=&labels=bug%2Cunconfirmed%2CJira+Ticket+pending&projects=&template=bug-report.yml)

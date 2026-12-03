@@ -70,7 +70,7 @@ jobs:
 
       - name: Test
         if: steps.changes.outputs.bump == 'true'
-        run: uv run --locked --group test --extra viz pytest --random-order-bucket=global -n auto
+        run: uv run --locked poe test
 
       - name: Bump version
         if: steps.changes.outputs.bump == 'true'

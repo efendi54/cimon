@@ -1,0 +1,3 @@
+[tool.poe.tasks]
+test = "uv run --locked --group test --extra viz pytest --random-order-bucket=global -n auto"
+hooks = "uv run --locked --group test --extra viz prek run --all-files"

@@ -222,7 +222,9 @@ def test_sync_cli_requires_workflow_before_accessing_api(tmp_path, sync_api) -> 
 
 
 def test_sync_marks_missing_stale_run_unavailable_and_preserves_jobs(
-    tmp_path, sync_api, mocker,
+    tmp_path,
+    sync_api,
+    mocker,
 ) -> None:
     sync_api["runs"][1]["status"] = "in_progress"
     sync_api["runs"][1]["conclusion"] = None

@@ -32,8 +32,20 @@ HTTP_FORBIDDEN = 403
 MAX_RETRY_DELAY_SECONDS = 30
 
 
+class GitHubSession(requests.Session):
+    """Requests session with GitHub quota tracking."""
+
+    quota_limit: int | None
+    _quota_exceeded: bool
+    graphql_points_used: int
+    graphql_rate_limit: dict[str, Any]
+    graphql_requests: int
+
+
 class QuotaLimitReachedError(RuntimeError):
     """Raised when the remaining GitHub API quota drops to/below a configured limit."""
+
+    partial_runs: list[dict]
 
 
 class _CachedResponse:
@@ -68,7 +80,7 @@ def load_etag_cache(path: str) -> dict[str, dict[str, Any]]:
         return {}
 
 
-def save_etag_cache(path: str, cache: dict[str, dict[str, Any]]) -> None:
+def save_etag_cache(path: str, cache: Mapping[str, dict[str, Any]]) -> None:
     """Persist the ETag cache to disk."""
     cache_path = Path(path)
     cache_path.parent.mkdir(parents=True, exist_ok=True)
@@ -96,12 +108,14 @@ def resolve_token(host: str, env_token: str | None) -> str | None:
     """Return the `.netrc` password for `host` if present, else `env_token`; logs which one."""
     token = netrc_token(host)
     _log_credential_source(
-        host, from_netrc=token is not None, has_env_token=bool(env_token),
+        host,
+        from_netrc=token is not None,
+        has_env_token=bool(env_token),
     )
     return token or env_token
 
 
-def create_session(token: str, *, quota_limit: int | None = None) -> requests.Session:
+def create_session(token: str, *, quota_limit: int | None = None) -> GitHubSession:
     """
     Create an authenticated GitHub API session.
 
@@ -109,7 +123,7 @@ def create_session(token: str, *, quota_limit: int | None = None) -> requests.Se
     the remaining quota (`X-RateLimit-Remaining`) drops to/below it, further
     requests raise `QuotaLimitReachedError` instead of being sent.
     """
-    session = requests.Session()
+    session = GitHubSession()
     session.headers.update(
         {
             "Authorization": f"Bearer {token}",
@@ -121,13 +135,13 @@ def create_session(token: str, *, quota_limit: int | None = None) -> requests.Se
 
 
 def api_get(
-    session: requests.Session,
+    session: GitHubSession,
     url: str,
     *,
     params: Mapping[str, Any] | None = None,
     retries: int = 5,
     etag_cache: MutableMapping[str, dict[str, Any]] | None = None,
-) -> requests.Response:
+) -> requests.Response | _CachedResponse:
     """
     Fetch a URL from the GitHub API, retrying transient failures.
 
@@ -176,16 +190,15 @@ def api_get(
         # Secondary rate limiting (abuse detection) is commonly a 403 with a
         # Retry-After header but *without* X-RateLimit-Remaining, so the
         # quota check above can silently miss it -- treat it like 429/5xx.
-        is_secondary_rate_limit = (
-            response.status_code == HTTP_FORBIDDEN and "Retry-After" in response.headers
-        )
+        is_secondary_rate_limit = response.status_code == HTTP_FORBIDDEN and "Retry-After" in response.headers
         if response.status_code in (429, 500, 502, 503, 504) or is_secondary_rate_limit:
             if attempt == retries - 1:
                 response.raise_for_status()
 
             retry_after = response.headers.get("Retry-After")
             delay = min(
-                int(retry_after) if retry_after else 2**attempt, MAX_RETRY_DELAY_SECONDS,
+                int(retry_after) if retry_after else 2**attempt,
+                MAX_RETRY_DELAY_SECONDS,
             )
             logger.warning("Retry %s in %ss", response.status_code, delay)
             time.sleep(delay)
@@ -207,7 +220,9 @@ def api_get(
 
 
 def fetch_quota(
-    session: requests.Session, base_url: str, resource: str = "core",
+    session: GitHubSession,
+    base_url: str,
+    resource: str = "core",
 ) -> dict[str, int]:
     """Fetch the current GitHub API quota of one rate-limit `resource` as a plain dict.
 
@@ -225,18 +240,14 @@ def fetch_quota(
     }
 
 
-def print_quota(session: requests.Session, base_url: str) -> None:
+def print_quota(session: GitHubSession, base_url: str) -> None:
     """Log the current GitHub API quota information for REST ("core") and GraphQL."""
     for resource, title in (("core", "GitHub API quota"), ("graphql", "GitHub GraphQL quota")):
         quota = fetch_quota(session, base_url, resource)
 
         reset = dt.datetime.fromtimestamp(quota["reset"], tz=dt.timezone.utc)
         logger.info(
-            "%s:\n"
-            "  Limit:     %s\n"
-            "  Used:      %s\n"
-            "  Remaining: %s\n"
-            "  Reset:     %s",
+            "%s:\n  Limit:     %s\n  Used:      %s\n  Remaining: %s\n  Reset:     %s",
             title,
             quota["limit"],
             quota["used"],
@@ -254,7 +265,7 @@ def graphql_url(host: str) -> str:
 
 
 def graphql_post(
-    session: requests.Session,
+    session: GitHubSession,
     url: str,
     query: str,
     *,
@@ -277,15 +288,14 @@ def graphql_post(
             time.sleep(min(2**attempt, MAX_RETRY_DELAY_SECONDS))
             continue
 
-        is_secondary_rate_limit = (
-            response.status_code == HTTP_FORBIDDEN and "Retry-After" in response.headers
-        )
+        is_secondary_rate_limit = response.status_code == HTTP_FORBIDDEN and "Retry-After" in response.headers
         if response.status_code in (429, 500, 502, 503, 504) or is_secondary_rate_limit:
             if attempt == retries - 1:
                 response.raise_for_status()
             retry_after = response.headers.get("Retry-After")
             delay = min(
-                int(retry_after) if retry_after else 2**attempt, MAX_RETRY_DELAY_SECONDS,
+                int(retry_after) if retry_after else 2**attempt,
+                MAX_RETRY_DELAY_SECONDS,
             )
             logger.warning("Retry %s in %ss", response.status_code, delay)
             time.sleep(delay)
@@ -338,7 +348,7 @@ RUNNERS_API_PER_PAGE = 100
 
 
 def list_runners(
-    session: requests.Session,
+    session: GitHubSession,
     base_url: str,
     *,
     org: str | None = None,
@@ -382,10 +392,7 @@ def print_runner_status(runners: list[dict[str, Any]]) -> None:
     busy = [r for r in online if r.get("busy")]
 
     logger.info(
-        "Runner status:\n"
-        "  Total:   %s\n"
-        "  Online:  %s (busy: %s, idle: %s)\n"
-        "  Offline: %s",
+        "Runner status:\n  Total:   %s\n  Online:  %s (busy: %s, idle: %s)\n  Offline: %s",
         len(runners),
         len(online),
         len(busy),
@@ -401,16 +408,8 @@ def print_runner_status(runners: list[dict[str, Any]]) -> None:
             r.get("name", ""),
         ),
     ):
-        state = (
-            "busy"
-            if runner.get("busy")
-            else "idle"
-            if runner.get("status") == "online"
-            else "-"
-        )
-        labels = ", ".join(
-            label.get("name", "") for label in (runner.get("labels") or [])
-        )
+        state = "busy" if runner.get("busy") else "idle" if runner.get("status") == "online" else "-"
+        labels = ", ".join(label.get("name", "") for label in (runner.get("labels") or []))
         logger.info(
             "  %-8s %-4s %-30s %s",
             runner.get("status"),
@@ -445,7 +444,9 @@ def save_runner_snapshot(runners: list[dict[str, Any]], snapshots_dir: Path) -> 
 
 
 def append_runner_snapshot(
-    runners: list[dict[str, Any]], cache_path: Path, snapshots_dir: Path,
+    runners: list[dict[str, Any]],
+    cache_path: Path,
+    snapshots_dir: Path,
 ) -> Path:
     """Persist a runner-status poll as JSON, then fold that same JSON into the Parquet cache.
 
@@ -466,16 +467,14 @@ def append_runner_snapshot(
             "runner_name": [r.get("name") for r in snapshot["runners"]],
             "status": [r.get("status") for r in snapshot["runners"]],
             "busy": [bool(r.get("busy")) for r in snapshot["runners"]],
-            "labels": [
-                [label.get("name") for label in (r.get("labels") or [])]
-                for r in snapshot["runners"]
-            ],
+            "labels": [[label.get("name") for label in (r.get("labels") or [])] for r in snapshot["runners"]],
         },
     )
 
     if cache_path.exists():
         new_rows = pa.concat_tables(
-            [pq.read_table(cache_path), new_rows], promote_options="default",
+            [pq.read_table(cache_path), new_rows],
+            promote_options="default",
         )
 
     write_table_atomic(new_rows, cache_path)
@@ -491,7 +490,8 @@ def _runner_state(runner: Mapping[str, Any]) -> str:
 
 
 def render_runner_status_chart(
-    runners: list[dict[str, Any]], output_path: Path,
+    runners: list[dict[str, Any]],
+    output_path: Path,
 ) -> None:
     """Plot a treemap of runner labels -> runner names, colored by current status.
 

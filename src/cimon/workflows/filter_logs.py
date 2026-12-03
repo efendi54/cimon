@@ -39,7 +39,7 @@ from cimon.workflows.build_metrics import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +48,7 @@ LOGS_DIR_NAME = "logs"
 
 
 @contextlib.contextmanager
-def _logs_directory(output_dir: Path, *, keep_logs: bool) -> Iterator[Path]:
+def _logs_directory(output_dir: Path, *, keep_logs: bool) -> Generator[Path, None, None]:
     """Yield the directory to download logs into: persistent if `keep_logs`, a tempdir otherwise."""
     if keep_logs:
         logs_dir = output_dir / LOGS_DIR_NAME

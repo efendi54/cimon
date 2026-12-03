@@ -116,7 +116,10 @@ def test_run_accepts_single_job_url(
     [("tenant.ghe.com", "GH_TOKEN"), ("ghe.example", "GH_ENTERPRISE_TOKEN")],
 )
 def test_run_uses_host_netrc_for_gh_without_login(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, host: str, token_var: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    host: str,
+    token_var: str,
 ) -> None:
     """Download logs using the host-specific netrc credential."""
     netrc = tmp_path / ".netrc"
@@ -128,7 +131,11 @@ def test_run_uses_host_netrc_for_gh_without_login(
     calls = []
 
     def run_gh(
-        args: list[str], *, env: dict[str, str], stdout: BinaryIO, **_kwargs: object,
+        args: list[str],
+        *,
+        env: dict[str, str],
+        stdout: BinaryIO,
+        **_kwargs: object,
     ) -> subprocess.CompletedProcess[bytes]:
         calls.append(args)
         assert env[token_var] == "netrc-secret"
@@ -479,8 +486,9 @@ def test_run_skips_github_auth_for_already_cached_logs(
     monkeypatch.setattr(
         build_metrics,
         "download_job_log",
-        lambda _host, _owner, _repo, job_id, output_dir: download_calls.append(job_id)
-        or _fake_download_job_log(_host, _owner, _repo, job_id, output_dir),
+        lambda _host, _owner, _repo, job_id, output_dir: (
+            download_calls.append(job_id) or _fake_download_job_log(_host, _owner, _repo, job_id, output_dir)
+        ),
     )
 
     input_path = tmp_path / "jobs.parquet"

@@ -14,6 +14,37 @@ from cimon.workflows import build_metrics
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from pytest_mock import MockerFixture
+
+
+def test_session_tracks_quota_limit(mocker: MockerFixture) -> None:
+    """The session remembers when the configured API quota is reached."""
+    session = github_api.create_session("test-token", quota_limit=100)
+    response = mocker.Mock(headers={"X-RateLimit-Remaining": "100"})
+    mocker.patch.object(session, "get", return_value=response)
+
+    with pytest.raises(github_api.QuotaLimitReachedError):
+        github_api.api_get(session, "https://example.test/api")
+
+    assert session._quota_exceeded  # noqa: SLF001
+
+
+def test_session_tracks_graphql_usage(mocker: MockerFixture) -> None:
+    """GraphQL requests accumulate usage on the authenticated session."""
+    session = github_api.create_session("test-token")
+    rate_limit = {"cost": 2, "remaining": 98, "limit": 100}
+    response = mocker.Mock(status_code=200, headers={})
+    response.json.return_value = {"data": {"rateLimit": rate_limit}}
+    mocker.patch.object(session, "post", return_value=response)
+
+    expected_requests = 2
+    for _ in range(expected_requests):
+        github_api.graphql_post(session, "https://example.test/graphql", "query")
+
+    assert session.graphql_requests == expected_requests
+    assert session.graphql_points_used == expected_requests * rate_limit["cost"]
+    assert session.graphql_rate_limit == rate_limit
+
 
 @pytest.fixture
 def netrc_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
@@ -52,7 +83,8 @@ def test_github_cli_environment_uses_netrc_without_changing_parent(
 
 @pytest.mark.parametrize("host", ["github.com", "tenant.ghe.com", "ghe.example"])
 def test_ensure_github_auth_uses_tokens_without_login(
-    host: str, monkeypatch: pytest.MonkeyPatch,
+    host: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Existing credentials avoid invoking the GitHub CLI."""
     monkeypatch.setattr(build_metrics, "resolve_token", lambda _host, _token: "token")
@@ -110,7 +142,10 @@ def test_ensure_github_auth_accepts_saved_gh_login(
 )
 @pytest.mark.usefixtures("netrc_file")
 def test_github_cli_environment_supports_token_fallbacks(
-    monkeypatch: pytest.MonkeyPatch, host: str, source: str, target: str,
+    monkeypatch: pytest.MonkeyPatch,
+    host: str,
+    source: str,
+    target: str,
 ) -> None:
     """Environment tokens work when netrc has no matching host."""
     for name in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"):

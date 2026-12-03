@@ -102,9 +102,10 @@ def _list_contains(field: ds.Expression, value: Any) -> ds.Expression:  # noqa: 
     separators (or string start/end), which still compiles to a single
     pushdown-able Expression.
     """
-    joined = pc.binary_join(field, _LIST_JOIN_SEP)
+    # PyArrow registers these compute functions dynamically.
+    joined = pc.binary_join(field, _LIST_JOIN_SEP)  # pyrefly: ignore[missing-attribute]
     pattern = rf"(^|{_LIST_JOIN_SEP}){re.escape(str(value))}({_LIST_JOIN_SEP}|$)"
-    return pc.match_substring_regex(joined, pattern)
+    return pc.match_substring_regex(joined, pattern)  # pyrefly: ignore[missing-attribute]
 
 
 _OPS: dict[str, Callable[[ds.Expression, Any], ds.Expression]] = {
@@ -119,8 +120,8 @@ _OPS: dict[str, Callable[[ds.Expression, Any], ds.Expression]] = {
     "is_null": lambda field, _value: ~field.is_valid(),
     "is_not_null": lambda field, _value: field.is_valid(),
     # Partial string matches, e.g. for job names only known by their prefix.
-    "starts_with": pc.starts_with,
-    "contains": pc.match_substring,
+    "starts_with": pc.starts_with,  # pyrefly: ignore[missing-attribute]
+    "contains": pc.match_substring,  # pyrefly: ignore[missing-attribute]
     # Exact-element match for list columns, e.g. job_runner_labels.
     "list_contains": _list_contains,
 }

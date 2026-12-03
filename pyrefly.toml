@@ -1,4 +1,5 @@
 python-version = "3.10"
+search-path = [".", "src"]
 project-includes = [
     "**/*.py*",
     "**/*.ipynb",

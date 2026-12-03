@@ -31,7 +31,14 @@ cimon = "cimon.__main__:main"
 viz = ["duckdb>=1.5.5"]
 
 [dependency-groups]
-dev = ["commitizen>=4.20.1", "pre-commit>=4,<5", "ruff>=0.17.6"]
+dev = [
+    "commitizen>=4.20.1",
+    "poethepoet>=0.49.0",
+    "pre-commit>=4,<5",
+    "prek>=0.6.0",
+    "pyrefly>=1.5.2",
+    "ruff>=0.17.6",
+]
 test = [
     "pytest~=9.0.0",
     "pytest-mock~=3.15.0",
@@ -52,6 +59,9 @@ docs = [
 [[tool.uv.index]]
 name = "pypi"
 url = "https://pypi.org/simple"
+
+[tool.poe]
+include = "poe.toml"
 
 [tool.commitizen]
 name = "cz_conventional_commits"

@@ -37,14 +37,17 @@ def test_process_job_run_fetches_job_info_when_nothing_is_cached(
         build_metrics,
         "download_job_log",
         lambda _host, _owner, _repo, job_id, output_dir: _write_log(
-            output_dir.parent, output_dir.name, job_id,
+            output_dir.parent,
+            output_dir.name,
+            job_id,
         ),
     )
     monkeypatch.setattr(
         build_metrics,
         "get_job_info",
-        lambda _host, _owner, _repo, job_id: job_info_calls.append(job_id)
-        or {"job_name": "Build", "job_active_duration_sec": 42.0},
+        lambda _host, _owner, _repo, job_id: (
+            job_info_calls.append(job_id) or {"job_name": "Build", "job_active_duration_sec": 42.0}
+        ),
     )
 
     builds, job_info = build_metrics.process_job_run(JOB_URL, tmp_path)
@@ -73,8 +76,11 @@ def test_process_job_run_reuses_cached_log_and_job_info(
     monkeypatch.setattr(
         build_metrics,
         "get_job_info",
-        lambda *_args, **_kwargs: job_info_calls.append("called") or pytest.fail(
-            "get_job_info must not be called when <job_id>.json is already cached",
+        lambda *_args, **_kwargs: (
+            job_info_calls.append("called")
+            or pytest.fail(
+                "get_job_info must not be called when <job_id>.json is already cached",
+            )
         ),
     )
 

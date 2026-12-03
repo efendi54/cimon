@@ -48,6 +48,8 @@ from cimon.workflows.models import (
 if TYPE_CHECKING:
     from collections.abc import Iterator, MutableMapping
 
+    from cimon.github_api import GitHubSession
+
 
 logger = logging.getLogger(__name__)
 
@@ -105,7 +107,7 @@ PARQUET_SCHEMA = pa.schema(
 
 
 def workflow_info(
-    session: requests.Session,
+    session: GitHubSession,
     base_url: str,
     owner: str,
     repo: str,
@@ -121,7 +123,7 @@ def workflow_info(
 
 
 def _iter_run_pages(
-    session: requests.Session,
+    session: GitHubSession,
     url: str,
     base_params: dict[str, Any],
     max_pages: int | None,
@@ -170,7 +172,7 @@ def _iter_run_pages(
 
 
 def iter_runs(
-    session: requests.Session,
+    session: GitHubSession,
     base_url: str,
     owner: str,
     repo: str,
@@ -200,7 +202,7 @@ def iter_runs(
 
 
 def iter_runs_by_status(
-    session: requests.Session,
+    session: GitHubSession,
     base_url: str,
     owner: str,
     repo: str,
@@ -229,7 +231,7 @@ def iter_runs_by_status(
 
 
 def scan_active_runs(
-    session: requests.Session,
+    session: GitHubSession,
     base_url: str,
     owner: str,
     repo: str,
@@ -274,7 +276,7 @@ def scan_active_runs(
 
 
 def fetch_run(
-    session: requests.Session,
+    session: GitHubSession,
     base_url: str,
     owner: str,
     repo: str,
@@ -290,7 +292,7 @@ def fetch_run(
 
 
 def fetch_run_attempt_info(
-    session: requests.Session,
+    session: GitHubSession,
     base_url: str,
     owner: str,
     repo: str,
@@ -344,7 +346,7 @@ def find_stale_active_run_ids(
     doesn't report it as active anymore), so its stale local status would
     otherwise never get corrected.
     """
-    last_status_by_run: dict[str, str] = {}
+    last_status_by_run: dict[str, str | None] = {}
     for row in parquet_rows:
         run_id = row.get("run_id")
         if run_id is None:
@@ -359,7 +361,7 @@ def find_stale_active_run_ids(
 
 
 def iter_jobs(
-    session: requests.Session,
+    session: GitHubSession,
     base_url: str,
     owner: str,
     repo: str,
@@ -512,7 +514,7 @@ def cache_to_parquet_rows(data: WorkflowCache) -> list[dict[str, Any]]:
 
     for run in data.runs:
         attempts_by_number = {attempt.run_attempt: attempt for attempt in run.attempts}
-        run_fields = {
+        run_fields: dict[str, Any] = {
             "owner": workflow.owner if workflow else None,
             "repo": workflow.repo if workflow else None,
             "host": workflow.host if workflow else None,
@@ -556,7 +558,7 @@ def cache_to_parquet_rows(data: WorkflowCache) -> list[dict[str, Any]]:
 
         for job_entry in run.jobs:
             job = job_entry.job
-            attempt = attempts_by_number.get(job.run_attempt)
+            attempt = attempts_by_number.get(job.run_attempt) if job.run_attempt is not None else None
             rows.append(
                 {
                     **run_fields,
@@ -650,15 +652,9 @@ def parquet_cache_overview(path: str) -> dict[str, dict[str, Any]]:
         )
 
         if created_at is not None:
-            if (
-                entry["oldest_created_at"] is None
-                or created_at < entry["oldest_created_at"]
-            ):
+            if entry["oldest_created_at"] is None or created_at < entry["oldest_created_at"]:
                 entry["oldest_created_at"] = created_at
-            if (
-                entry["newest_created_at"] is None
-                or created_at > entry["newest_created_at"]
-            ):
+            if entry["newest_created_at"] is None or created_at > entry["newest_created_at"]:
                 entry["newest_created_at"] = created_at
 
         entry["status_counts"][row["workflow_status"]] += 1
@@ -669,10 +665,7 @@ def parquet_cache_overview(path: str) -> dict[str, dict[str, Any]]:
 
 def _format_counts(counts: Counter) -> str:
     """Format a Counter as a sorted "value=count" list for log output."""
-    return ", ".join(
-        f"{value}={count}"
-        for value, count in sorted(counts.items(), key=lambda item: str(item[0]))
-    )
+    return ", ".join(f"{value}={count}" for value, count in sorted(counts.items(), key=lambda item: str(item[0])))
 
 
 def log_parquet_cache_overview(path: str) -> None:
@@ -736,12 +729,7 @@ def cached_data_from_parquet(
         workflow_run_url = row.get("workflow_run_url")
         workflow_status = row.get("workflow_status")
         run_attempts = attempts_by_run.setdefault(run_id, {})
-        if (
-            run_attempt is not None
-            and run_attempt not in run_attempts
-            and workflow_run_url
-            and workflow_status
-        ):
+        if run_attempt is not None and run_attempt not in run_attempts and workflow_run_url and workflow_status:
             run_attempts[run_attempt] = RunAttemptInfo(
                 run_attempt=run_attempt,
                 workflow_run_url=workflow_run_url,
@@ -754,27 +742,29 @@ def cached_data_from_parquet(
             continue
 
         job_entry = JobEntry(
-            job=JobInfo(
-                id=int(job_id) if str(job_id).isdigit() else 0,
-                name=row.get("job_name"),
-                html_url=row.get("job_url"),
-                run_attempt=row.get("job_run_attempt"),
-                created_at=row.get("job_created_at"),
-                started_at=row.get("job_started_at"),
-                completed_at=row.get("job_completed_at"),
-                # Recomputed rather than trusting row["job_duration_sec"], so
-                # previously-cached bad values (see _duration_seconds) heal
-                # themselves once a run passes through here again, instead of
-                # being copied forward forever by the "terminal jobs are
-                # immutable" cache-reuse path.
-                duration_sec=_duration_seconds(
-                    row.get("job_started_at"),
-                    row.get("job_completed_at"),
-                ),
-                status=row.get("job_status"),
-                conclusion=row.get("job_conclusion"),
-                runner_name=row.get("job_runner_name"),
-                runner_labels=row.get("job_runner_labels"),
+            job=JobInfo.model_validate(
+                {
+                    "id": int(job_id) if str(job_id).isdigit() else 0,
+                    "name": row.get("job_name"),
+                    "html_url": row.get("job_url"),
+                    "run_attempt": row.get("job_run_attempt"),
+                    "created_at": row.get("job_created_at"),
+                    "started_at": row.get("job_started_at"),
+                    "completed_at": row.get("job_completed_at"),
+                    # Recomputed rather than trusting row["job_duration_sec"], so
+                    # previously-cached bad values (see _duration_seconds) heal
+                    # themselves once a run passes through here again, instead of
+                    # being copied forward forever by the "terminal jobs are
+                    # immutable" cache-reuse path.
+                    "duration_sec": _duration_seconds(
+                        row.get("job_started_at"),
+                        row.get("job_completed_at"),
+                    ),
+                    "status": row.get("job_status"),
+                    "conclusion": row.get("job_conclusion"),
+                    "runner_name": row.get("job_runner_name"),
+                    "runner_labels": row.get("job_runner_labels"),
+                },
             ),
         )
 
@@ -783,10 +773,7 @@ def cached_data_from_parquet(
     return (
         existing_run_ids,
         jobs_by_run,
-        {
-            run_id: list(attempts.values())
-            for run_id, attempts in attempts_by_run.items()
-        },
+        {run_id: list(attempts.values()) for run_id, attempts in attempts_by_run.items()},
     )
 
 
@@ -801,9 +788,7 @@ def cached_attempt_has_job_snapshot(
     if not any(attempt.run_attempt == run_attempt for attempt in attempts):
         return False
 
-    job_attempts = {
-        entry.job.run_attempt for entry in jobs if entry.job.run_attempt is not None
-    }
+    job_attempts = {entry.job.run_attempt for entry in jobs if entry.job.run_attempt is not None}
     return not job_attempts or run_attempt in job_attempts
 
 
@@ -814,12 +799,8 @@ def merge_parquet_cache(
 ) -> None:
     """Replace runs in the persistent Parquet cache with the JSON snapshot."""
     current_rows = cache_to_parquet_rows(request_data)
-    request_run_ids = {
-        row["run_id"] for row in current_rows if row.get("run_id") is not None
-    }
-    existing_rows = [
-        row for row in load_parquet(path) if row.get("run_id") not in request_run_ids
-    ]
+    request_run_ids = {row["run_id"] for row in current_rows if row.get("run_id") is not None}
+    existing_rows = [row for row in load_parquet(path) if row.get("run_id") not in request_run_ids]
     if unavailable_run_ids and request_data.workflow:
         workflow = request_data.workflow
         for row in existing_rows:
@@ -1002,7 +983,7 @@ def create_job_cache_entry(job: dict[str, Any]) -> JobEntry:
 
 
 def fetch_jobs(
-    session: requests.Session,
+    session: GitHubSession,
     base_url: str,
     owner: str,
     repo: str,
@@ -1028,7 +1009,7 @@ def fetch_jobs(
 
 
 def process_job_run(
-    session: requests.Session,
+    session: GitHubSession,
     base_url: str,
     owner: str,
     repo: str,
@@ -1107,8 +1088,7 @@ def parse_date_boundary(value: str) -> str:
             dt.datetime.fromisoformat(value.removesuffix("Z"))
         except ValueError:
             msg = (
-                f"Invalid date/time {value!r}, expected YYYY-MM-DD or an ISO-8601 "
-                "timestamp (e.g. 2026-08-25T08:00:00Z)"
+                f"Invalid date/time {value!r}, expected YYYY-MM-DD or an ISO-8601 timestamp (e.g. 2026-08-25T08:00:00Z)"
             )
             raise argparse.ArgumentTypeError(msg) from None
 
@@ -1234,8 +1214,7 @@ def main(argv: list[str] | None = None) -> None:
 
     if not token:
         parser.error(
-            "No ~/.netrc entry for the host and no token provided. Please set "
-            "GH_TOKEN or GITHUB_TOKEN.",
+            "No ~/.netrc entry for the host and no token provided. Please set GH_TOKEN or GITHUB_TOKEN.",
         )
 
     base_url = f"https://{host}/api/v3"
@@ -1247,9 +1226,7 @@ def main(argv: list[str] | None = None) -> None:
     # token's actual rate limit ceiling, so every sync stays protected even
     # without opting in explicitly. This single /rate_limit call (free, does
     # not itself consume quota) also serves as the fail-fast pre-flight check.
-    core = api_get(session, f"{base_url}/rate_limit", retries=1).json()["resources"][
-        "core"
-    ]
+    core = api_get(session, f"{base_url}/rate_limit", retries=1).json()["resources"]["core"]
 
     if args.quota_limit is not None:
         quota_limit = args.quota_limit
@@ -1290,7 +1267,7 @@ def main(argv: list[str] | None = None) -> None:
 def sync_workflow(  # noqa: C901, PLR0912, PLR0915
     args: argparse.Namespace,
     parser: argparse.ArgumentParser,
-    session: requests.Session,
+    session: GitHubSession,
     workflow_name: str,
     cache_dir: Path,
     etag_cache_view: ChainMap[str, dict[str, Any]],
@@ -1325,9 +1302,7 @@ def sync_workflow(  # noqa: C901, PLR0912, PLR0915
     # ------------------------------------------------------------------
 
     existing_parquet_rows = load_parquet(str(parquet_file))
-    existing_run_ids, cached_jobs_by_run, cached_attempts_by_run = (
-        cached_data_from_parquet(existing_parquet_rows)
-    )
+    existing_run_ids, cached_jobs_by_run, cached_attempts_by_run = cached_data_from_parquet(existing_parquet_rows)
 
     cache = WorkflowCache(
         workflow=create_workflow_cache_entry(workflow, args.owner, args.repo, host),
@@ -1438,8 +1413,7 @@ def sync_workflow(  # noqa: C901, PLR0912, PLR0915
 
         if active_runs:
             logger.info(
-                f"Active-run scan found {len(active_runs)} additional run(s) "
-                "outside the requested date range",
+                f"Active-run scan found {len(active_runs)} additional run(s) outside the requested date range",
             )
             runs.extend(active_runs)
 
@@ -1517,9 +1491,7 @@ def sync_workflow(  # noqa: C901, PLR0912, PLR0915
         cached = create_run_cache_entry(run, args.owner, args.repo, host)
         current_attempt = cached.run_attempt
         cached.attempts.extend(
-            attempt
-            for attempt in cached_attempts_by_run.get(run_id, [])
-            if attempt.run_attempt != current_attempt
+            attempt for attempt in cached_attempts_by_run.get(run_id, []) if attempt.run_attempt != current_attempt
         )
         cached_runs[run_id] = cached
 
@@ -1545,9 +1517,7 @@ def sync_workflow(  # noqa: C901, PLR0912, PLR0915
         # --------------------------------------------------------------
 
         cached_jobs = cached_jobs_by_run.get(run_id)
-        jobs_are_terminal = cached_jobs is not None and all(
-            entry.job.completed_at is not None for entry in cached_jobs
-        )
+        jobs_are_terminal = cached_jobs is not None and all(entry.job.completed_at is not None for entry in cached_jobs)
         # Rows cached before job_created_at existed get their jobs refetched
         # once (only while the run is inside the synced date range) to backfill it.
         jobs_have_created_at = cached_jobs is not None and all(
@@ -1559,12 +1529,7 @@ def sync_workflow(  # noqa: C901, PLR0912, PLR0915
             cached_jobs,
         )
 
-        if (
-            run["status"] == "completed"
-            and jobs_are_terminal
-            and jobs_have_created_at
-            and current_attempt_is_cached
-        ):
+        if run["status"] == "completed" and jobs_are_terminal and jobs_have_created_at and current_attempt_is_cached:
             cached.jobs = cached_jobs
             cached.cache_updated_at = now_iso()
             completed_runs_in_response += 1
@@ -1639,11 +1604,7 @@ def sync_workflow(  # noqa: C901, PLR0912, PLR0915
         try:
             for run_id, cached in cached_runs.items():
                 known_attempts = {attempt.run_attempt for attempt in cached.attempts}
-                job_attempts = {
-                    entry.job.run_attempt
-                    for entry in cached.jobs
-                    if entry.job.run_attempt is not None
-                }
+                job_attempts = {entry.job.run_attempt for entry in cached.jobs if entry.job.run_attempt is not None}
 
                 for run_attempt in sorted(job_attempts - known_attempts):
                     cached.attempts.append(

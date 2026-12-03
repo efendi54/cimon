@@ -74,7 +74,10 @@ def _rows() -> list[dict[str, object]]:
             created="2026-11-04T20:00:00Z",
         ),
         _job(
-            "Test B / run", "2026-11-04T20:00:40Z", None, created="2026-11-04T20:00:00Z",
+            "Test B / run",
+            "2026-11-04T20:00:40Z",
+            None,
+            created="2026-11-04T20:00:00Z",
         ),
         _job(
             "Test C / run",
@@ -104,7 +107,8 @@ def _rows() -> list[dict[str, object]]:
 def _write_cache(cache_dir: Path, rows: list[dict[str, object]] | None = None) -> None:
     cache_dir.mkdir(parents=True, exist_ok=True)
     pq.write_table(
-        pa.Table.from_pylist(rows or _rows()), cache_dir / "workflows.parquet",
+        pa.Table.from_pylist(rows or _rows()),
+        cache_dir / "workflows.parquet",
     )
 
 
@@ -134,9 +138,7 @@ def test_visualize_defaults_to_latest_attempt(tmp_path: Path) -> None:
     assert "Build" in html
     assert "waiting time unknown" not in html
     assert "Test A" not in html
-    assert (
-        pq.read_table(tmp_path / "out" / "workflow-job-durations.parquet").num_rows == 6
-    )
+    assert pq.read_table(tmp_path / "out" / "workflow-job-durations.parquet").num_rows == 6
 
 
 def test_visualize_with_attempt_in_url_plots_running_and_skips_skipped(
@@ -154,7 +156,8 @@ def test_visualize_with_attempt_in_url_plots_running_and_skips_skipped(
     assert "Release" not in html
     # Plotly serializes "/" as \\u002f inside the embedded figure JSON.
     run_url = "https://example.com/acme/app/actions/runs/100/attempts/1".replace(
-        "/", "\\u002f",
+        "/",
+        "\\u002f",
     )
     assert f'href=\\"{run_url}\\"' in html
 
@@ -192,7 +195,9 @@ def test_visualize_unknown_run_fails(tmp_path: Path) -> None:
     _write_cache(tmp_path / "cache")
 
     result = _visualize(
-        tmp_path, "-p", "run-url=https://example.com/acme/app/actions/runs/999",
+        tmp_path,
+        "-p",
+        "run-url=https://example.com/acme/app/actions/runs/999",
     )
 
     assert result.exit_code != 0
@@ -369,17 +374,13 @@ def test_prepare_jobs_derives_waiting_time_and_treats_queued_jobs_as_waiting() -
     assert by_name.loc["Test A / run", "queue_min"] == 0.5
     assert by_name.loc["Test C / run", "dur_min"] == 0
     assert (
-        by_name.loc["Test C / run", "queue_min"]
-        == (snapshot - pd.Timestamp("2026-11-04 20:00")).total_seconds() / 60
+        by_name.loc["Test C / run", "queue_min"] == (snapshot - pd.Timestamp("2026-11-04 20:00")).total_seconds() / 60
     )
 
 
 def test_visualize_works_with_cache_without_job_created_at(tmp_path: Path) -> None:
     """A cache written before `job_created_at` existed still plots; waiting times are simply unknown (0)."""
-    rows = [
-        {key: value for key, value in row.items() if key != "job_created_at"}
-        for row in _rows()
-    ]
+    rows = [{key: value for key, value in row.items() if key != "job_created_at"} for row in _rows()]
     _write_cache(tmp_path / "cache", rows)
 
     result = _visualize(tmp_path, "-p", f"run-url={RUN_URL}/attempts/1")

@@ -1,0 +1,10 @@
+all:
+  - column: job_conclusion
+    op: eq
+    value: success
+  - column: job_name
+    op: contains
+    value: "Disk Cleanup"
+  - column: job_started_at
+    op: gt
+    value: "2026-09-18"

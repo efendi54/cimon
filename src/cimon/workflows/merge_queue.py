@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
-    import requests
+    from cimon.github_api import GitHubSession
 
 logger = logging.getLogger(__name__)
 
@@ -100,7 +100,7 @@ def _timeline_query(owner: str, repo: str, number: int, cursor: str) -> str:
     )
 
 
-def _check_quota(session: requests.Session, quota_limit: int | None) -> None:
+def _check_quota(session: GitHubSession, quota_limit: int | None) -> None:
     if graphql_quota_reached(session, quota_limit):
         remaining = session.graphql_rate_limit["remaining"]
         msg = f"GitHub GraphQL quota limit reached: {remaining} remaining <= configured limit {quota_limit}"
@@ -108,7 +108,7 @@ def _check_quota(session: requests.Session, quota_limit: int | None) -> None:
 
 
 def fetch_timelines(
-    session: requests.Session,
+    session: GitHubSession,
     url: str,
     owner: str,
     repo: str,
@@ -209,7 +209,7 @@ def _read_cache(cache_path: Path) -> pa.Table:
 
 
 def sync_merge_queue(
-    session: requests.Session,
+    session: GitHubSession,
     host: str,
     owner: str,
     repo: str,
@@ -259,7 +259,12 @@ def sync_merge_queue(
             fetched[number] = timeline_rows(number, entry, owner, repo, host, now)
     finally:
         if fetched:
-            kept = cached.filter(pc.invert(pc.is_in(cached["pr_number"], pa.array(list(fetched), pa.int64()))))
+            # PyArrow registers these compute functions dynamically.
+            kept = cached.filter(
+                pc.invert(  # pyrefly: ignore[missing-attribute]
+                    pc.is_in(cached["pr_number"], pa.array(list(fetched), pa.int64())),  # pyrefly: ignore[missing-attribute]
+                ),
+            )
             new_rows = [row for rows in fetched.values() for row in rows]
             merged = pa.concat_tables([kept, pa.Table.from_pylist(new_rows, schema=MERGE_QUEUE_SCHEMA)])
             write_table_atomic(merged, cache_path)

@@ -65,9 +65,7 @@ def main(log_level: str, log_file: Path | None) -> None:
     # right below) off stdout entirely in that case, still writing them to
     # --log-file as usual.
     json_quota_mode = "quota" in sys.argv and "--json" in sys.argv
-    handlers: list[logging.Handler] = (
-        [] if json_quota_mode else [logging.StreamHandler(sys.stdout)]
-    )
+    handlers: list[logging.Handler] = [] if json_quota_mode else [logging.StreamHandler(sys.stdout)]
     if log_file:
         log_file.parent.mkdir(parents=True, exist_ok=True)
         handlers.append(logging.FileHandler(log_file, encoding="utf-8"))
@@ -112,10 +110,7 @@ def quota(token: str | None, host: str | None, *, as_json: bool) -> None:
 
     token = resolve_token(host, token)
     if not token:
-        msg = (
-            "No ~/.netrc entry for the host and no token provided. "
-            "Please set GH_TOKEN or GITHUB_TOKEN."
-        )
+        msg = "No ~/.netrc entry for the host and no token provided. Please set GH_TOKEN or GITHUB_TOKEN."
         raise click.UsageError(msg)
 
     try:
@@ -154,10 +149,12 @@ def quota(token: str | None, host: str | None, *, as_json: bool) -> None:
 )
 @click.option("--org", help="Organization to list self-hosted runners for, e.g. my-org.")
 @click.option(
-    "--owner", help="Repository owner, used with --repo if --org is not given.",
+    "--owner",
+    help="Repository owner, used with --repo if --org is not given.",
 )
 @click.option(
-    "--repo", help="Repository name, used with --owner if --org is not given.",
+    "--repo",
+    help="Repository name, used with --owner if --org is not given.",
 )
 @click.option(
     "-o",
@@ -189,10 +186,7 @@ def runners(
 
     token = resolve_token(host, token)
     if not token:
-        msg = (
-            "No ~/.netrc entry for the host and no token provided. "
-            "Please set GH_TOKEN or GITHUB_TOKEN."
-        )
+        msg = "No ~/.netrc entry for the host and no token provided. Please set GH_TOKEN or GITHUB_TOKEN."
         raise click.UsageError(msg)
 
     if not org and not (owner and repo):
@@ -202,7 +196,11 @@ def runners(
     try:
         session = create_session(token)
         runner_list = list_runners(
-            session, f"https://{host}/api/v3", org=org, owner=owner, repo=repo,
+            session,
+            f"https://{host}/api/v3",
+            org=org,
+            owner=owner,
+            repo=repo,
         )
         print_runner_status(runner_list)
 
@@ -269,8 +267,7 @@ def build_metrics(input_arg: str, output_dir: Path) -> None:
     "output_dir",
     type=click.Path(file_okay=False, path_type=Path),
     default=Path("./out/download-logs"),
-    help="Directory to download logs into (and write log-match.parquet into, if --pattern "
-    "matched any job).",
+    help="Directory to download logs into (and write log-match.parquet into, if --pattern matched any job).",
 )
 @click.option(
     "--clear-logs",
@@ -281,7 +278,11 @@ def build_metrics(input_arg: str, output_dir: Path) -> None:
     "not.",
 )
 def download_logs(
-    input_arg: str, pattern: str | None, output_dir: Path, *, clear_logs: bool,
+    input_arg: str,
+    pattern: str | None,
+    output_dir: Path,
+    *,
+    clear_logs: bool,
 ) -> None:
     """Download each job's log from INPUT, optionally keeping only the ones matching PATTERN.
 
@@ -388,10 +389,7 @@ def sync_queue(
 
     token = resolve_token(host, token)
     if not token:
-        msg = (
-            "No ~/.netrc entry for the host and no token provided. "
-            "Please set GH_TOKEN or GITHUB_TOKEN."
-        )
+        msg = "No ~/.netrc entry for the host and no token provided. Please set GH_TOKEN or GITHUB_TOKEN."
         raise click.UsageError(msg)
 
     try:
@@ -423,8 +421,7 @@ def sync_queue(
     "--output",
     "output_path",
     type=click.Path(dir_okay=False, path_type=Path),
-    help="Write the queue size after every change (base_branch, event_at, queue_size) "
-    "to this file (.csv or Parquet).",
+    help="Write the queue size after every change (base_branch, event_at, queue_size) to this file (.csv or Parquet).",
 )
 def queue_size(
     cache_dir: Path,
@@ -710,8 +707,8 @@ def workflow_job_durations(
     cimon.visualization.registry's workflow-job-durations entry for all accepted -p parameters.
     """
     params = _parse_params(raw_params)
-    params.update({"from-date": from_date, "to-date": to_date} if from_date or to_date else {})
-    params = {key: value for key, value in params.items() if value}
+    params_with_dates = {**params, **({"from-date": from_date, "to-date": to_date} if from_date or to_date else {})}
+    params = {key: value for key, value in params_with_dates.items() if value}
     try:
         pipeline.run("workflow-job-durations", input_path, output_dir, params)
     except KeyError as exc:

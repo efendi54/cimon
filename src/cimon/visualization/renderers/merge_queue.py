@@ -41,17 +41,18 @@ def daily_queue_size(series: pd.DataFrame) -> pd.DataFrame:
     steps = series.groupby("t")["queue_size"].last()
     boundaries = pd.date_range(steps.index.min().normalize(), steps.index.max().normalize(), freq="D")
     index = steps.index.union(boundaries)
+    assert isinstance(index, pd.DatetimeIndex)
     sizes = steps.reindex(index).ffill().fillna(0)
 
     frame = pd.DataFrame(
         {
             "queue_size": sizes.to_numpy()[:-1],
-            "seconds": (index[1:] - index[:-1]).total_seconds(),
+            "seconds": pd.TimedeltaIndex(index[1:] - index[:-1]).total_seconds(),
         },
         index=index[:-1],
     )
     frame["weighted"] = frame["queue_size"] * frame["seconds"]
-    days = frame.groupby(frame.index.normalize())
+    days = frame.groupby(index[:-1].normalize())
     return pd.DataFrame(
         {"mean": days["weighted"].sum() / days["seconds"].sum(), "max": days["queue_size"].max()},
     )
@@ -107,8 +108,7 @@ def _duration_figure(frame: pd.DataFrame, title: str, tz: str) -> go.Figure:
     figure.add_scatter(x=daily.index, y=daily["median"], mode="lines+markers", name="daily median")
     figure.update_layout(
         title=(
-            f"{title}: mean {frame['hours'].mean():.1f} h, median {frame['hours'].median():.1f} h, "
-            f"{len(frame)} stays"
+            f"{title}: mean {frame['hours'].mean():.1f} h, median {frame['hours'].median():.1f} h, {len(frame)} stays"
         ),
         xaxis_title=f"left the queue at ({tz})",
         yaxis_title="hours in the queue",

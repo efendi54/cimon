@@ -120,15 +120,17 @@ def test_query_sql_writes_aggregated_parquet(tmp_path: Path) -> None:
         "workflow_conclusion": "failure",
     }
     pq.write_table(
-        pa.Table.from_pylist([
-            {**row, "job_name": "test", "job_duration_sec": 20.0},
-            row,
-            {**row, "job_duration_sec": None},
-            {**row, "job_started_at": "2026-11-20T02:59:59Z"},
-            {**row, "event": "push"},
-            {**row, "job_conclusion": "success"},
-            {**row, "workflow_conclusion": "success"},
-        ]),
+        pa.Table.from_pylist(
+            [
+                {**row, "job_name": "test", "job_duration_sec": 20.0},
+                row,
+                {**row, "job_duration_sec": None},
+                {**row, "job_started_at": "2026-11-20T02:59:59Z"},
+                {**row, "event": "push"},
+                {**row, "job_conclusion": "success"},
+                {**row, "workflow_conclusion": "success"},
+            ],
+        ),
         tmp_path / "workflows.parquet",
     )
     sql = (Path(__file__).parents[1] / "example_specs" / "filter_merge_group_failues.sql").read_text(

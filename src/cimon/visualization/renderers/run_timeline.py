@@ -79,11 +79,7 @@ def prepare_jobs(table: pa.Table, tz: str) -> tuple[pd.DataFrame, pd.Timestamp]:
     snapshot = _to_local(frame["cache_updated_at"], tz).max()
     started = _to_local(frame["job_started_at"], tz)
     has_created = "job_created_at" in frame.columns
-    frame["eligible"] = (
-        _to_local(frame["job_created_at"], tz).fillna(started)
-        if has_created
-        else started
-    )
+    frame["eligible"] = _to_local(frame["job_created_at"], tz).fillna(started) if has_created else started
     queued = frame["job_status"] == "queued"
     frame["start"] = started.mask(queued, snapshot)
     frame["end"] = _to_local(frame["job_completed_at"], tz).fillna(snapshot)
@@ -91,9 +87,7 @@ def prepare_jobs(table: pa.Table, tz: str) -> tuple[pd.DataFrame, pd.Timestamp]:
     frame["state"] = frame["job_conclusion"].fillna(frame["job_status"])
     frame["job_name"] = frame["job_name"].astype("string").fillna("(unnamed job)")
     frame["stage"] = frame["job_name"].str.split(" / ").str[0]
-    frame["queue_min"] = (
-        (frame["start"] - frame["eligible"]).dt.total_seconds() / 60
-    ).clip(lower=0)
+    frame["queue_min"] = ((frame["start"] - frame["eligible"]).dt.total_seconds() / 60).clip(lower=0)
     frame["dur_min"] = ((frame["end"] - frame["start"]).dt.total_seconds() / 60).clip(
         lower=0,
     )
@@ -133,8 +127,7 @@ def stage_contribution(jobs: pd.DataFrame, wall_minutes: float) -> pd.DataFrame:
             "queue_sum_h": group["queue_min"].sum() / 60,
             "queue_wall_h": queue_wall / 60,
             "queue_share_pct": queue_wall / wall_minutes * 100 if wall_minutes else 0.0,
-            "span_h": (group["end"].max() - group["eligible"].min()).total_seconds()
-            / 3600,
+            "span_h": (group["end"].max() - group["eligible"].min()).total_seconds() / 3600,
         }
     return pd.DataFrame.from_dict(rows, orient="index").sort_values("span_h")
 
@@ -153,20 +146,18 @@ def critical_path(jobs: pd.DataFrame, gap_seconds: int) -> pd.DataFrame:
             & (jobs["dur_min"] >= MIN_CRITICAL_JOB_MINUTES)
             & (~jobs.index.isin(visited))
         ]
-        current = (
-            candidates.loc[candidates["end"].idxmax()] if not candidates.empty else None
-        )
+        current = candidates.loc[candidates["end"].idxmax()] if not candidates.empty else None
     return pd.DataFrame(path[::-1])
 
 
 def _segments(jobs: pd.DataFrame) -> pd.DataFrame:
     """One row per waiting phase (created -> started) and per running phase (started -> completed) of each job."""
     waiting = jobs[jobs["queue_min"] > 0].assign(
-        seg_start=jobs["eligible"], seg_end=jobs["start"], seg=WAITING,
+        seg_start=jobs["eligible"],
+        seg_end=jobs["start"],
+        seg=WAITING,
     )
-    running = jobs[
-        ~((jobs["job_status"] == "queued") | (jobs["start"] == jobs["end"]))
-    ].assign(
+    running = jobs[~((jobs["job_status"] == "queued") | (jobs["start"] == jobs["end"]))].assign(
         seg_start=jobs["start"],
         seg_end=jobs["end"],
         seg=jobs["state"],
@@ -175,14 +166,13 @@ def _segments(jobs: pd.DataFrame) -> pd.DataFrame:
 
 
 def _timeline_figure(
-    jobs: pd.DataFrame, title: str, run_url: str | None, snapshot: pd.Timestamp, tz: str,
+    jobs: pd.DataFrame,
+    title: str,
+    run_url: str | None,
+    snapshot: pd.Timestamp,
+    tz: str,
 ) -> go.Figure:
-    order = (
-        jobs.groupby("stage")["eligible"]
-        .min()
-        .sort_values(ascending=False)
-        .index.tolist()
-    )
+    order = jobs.groupby("stage")["eligible"].min().sort_values(ascending=False).index.tolist()
     link = (
         f'<br><a href="{html.escape(run_url, quote=True)}" target="_blank">{html.escape(run_url)}</a>'
         if run_url
@@ -220,7 +210,9 @@ def _timeline_figure(
     )
     figure.update_traces(opacity=0.75)
     figure.update_layout(
-        barmode="overlay", height=max(450, 24 * len(order) + 150), legend_title="Status",
+        barmode="overlay",
+        height=max(450, 24 * len(order) + 150),
+        legend_title="Status",
     )
     if (jobs["job_completed_at"].isna()).any():
         figure.add_shape(
@@ -300,7 +292,8 @@ def _critical_path_figure(path: pd.DataFrame, wall_minutes: float) -> go.Figure:
         category_orders={"job_name": path["job_name"].tolist()},
     )
     figure.update_layout(
-        height=max(300, 40 * len(path) + 150), yaxis_autorange="reversed",
+        height=max(300, 40 * len(path) + 150),
+        yaxis_autorange="reversed",
     )
     return figure
 
@@ -420,7 +413,7 @@ def spec_for_run(params: Mapping[str, str]) -> dict[str, Any]:
         msg = "Missing parameter 'run-url' or 'run-urls-file', e.g. -p run-url=https://<host>/<owner>/<repo>/actions/runs/<run_id>"
         raise ValueError(msg)
     ref = parse_workflow_run_url(url)
-    conditions = [
+    conditions: list[dict[str, str | int]] = [
         {"column": "host", "op": "eq", "value": ref.host},
         {"column": "owner", "op": "eq", "value": ref.owner},
         {"column": "repo", "op": "eq", "value": ref.repo},
@@ -468,8 +461,9 @@ def render_run(table: pa.Table, output_dir: Path, params: Mapping[str, str]) -> 
         render_selection(table, output_dir, params, gap_seconds)
         return
 
-    attempt = pc.max(table.column("run_attempt")).as_py()
-    attempt_table = table.filter(pc.equal(table.column("run_attempt"), attempt))
+    # PyArrow registers these compute functions dynamically.
+    attempt = pc.max(table.column("run_attempt")).as_py()  # pyrefly: ignore[missing-attribute]
+    attempt_table = table.filter(pc.equal(table.column("run_attempt"), attempt))  # pyrefly: ignore[missing-attribute]
     if (
         render(
             attempt_table,

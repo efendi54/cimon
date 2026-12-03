@@ -101,10 +101,7 @@ def extract(body: str, key: str) -> int:
 def github_cli_environment(host: str) -> dict[str, str]:
     """Prepare host-specific credentials for a gh subprocess without changing the parent environment."""
     env = os.environ.copy()
-    token_var = (
-        "GH_TOKEN" if host == "github.com" or host.endswith(".ghe.com")
-        else "GH_ENTERPRISE_TOKEN"
-    )
+    token_var = "GH_TOKEN" if host == "github.com" or host.endswith(".ghe.com") else "GH_ENTERPRISE_TOKEN"
     env_token = (
         env.get(token_var)
         or (env.get("GITHUB_ENTERPRISE_TOKEN") if token_var == "GH_ENTERPRISE_TOKEN" else None)  # noqa: S105
@@ -120,10 +117,7 @@ def github_cli_environment(host: str) -> dict[str, str]:
 def ensure_github_auth(host: str) -> None:
     """Check that the GitHub CLI can authenticate for the host."""
     env = github_cli_environment(host)
-    token_var = (
-        "GH_TOKEN" if host == "github.com" or host.endswith(".ghe.com")
-        else "GH_ENTERPRISE_TOKEN"
-    )
+    token_var = "GH_TOKEN" if host == "github.com" or host.endswith(".ghe.com") else "GH_ENTERPRISE_TOKEN"
     if env.get(token_var):
         return
 
@@ -138,10 +132,7 @@ def ensure_github_auth(host: str) -> None:
     if result.returncode == 0:
         return
 
-    msg = (
-        f"No credentials for {host}: add a matching .netrc entry, set a GitHub token, "
-        "or authenticate with gh."
-    )
+    msg = f"No credentials for {host}: add a matching .netrc entry, set a GitHub token, or authenticate with gh."
     raise RuntimeError(
         msg,
     )
@@ -496,14 +487,10 @@ def compute_cache_rates(cache: dict[str, int]) -> dict[str, float | int | None]:
     hit_rate = hits / total * 100.0 if total else 0.0
 
     runner_total = cache["action"] + executed
-    local_cache_effectiveness = (
-        cache["action"] / runner_total * 100.0 if runner_total else None
-    )
+    local_cache_effectiveness = cache["action"] / runner_total * 100.0 if runner_total else None
 
     non_internal_total = hits + executed
-    executed_share = (
-        executed / non_internal_total * 100.0 if non_internal_total else None
-    )
+    executed_share = executed / non_internal_total * 100.0 if non_internal_total else None
 
     return {
         "hits": hits,
@@ -557,9 +544,7 @@ def generate_md_table_entries(
             duration_cell = "n/a"
             hit_rate_cell = "**n/a**"
             local_eff_cell = executed_cell = "n/a"
-            action_cell = remote_cell = internal_cell = local_cell = sandbox_cell = (
-                "n/a"
-            )
+            action_cell = remote_cell = internal_cell = local_cell = sandbox_cell = "n/a"
             hits_cell = total_cell = "n/a"
             info_line = "*(no matching INFO line found)*"
         else:
@@ -581,9 +566,7 @@ def generate_md_table_entries(
             info_line = f"<code>{b['info_line']}</code>"
 
         buildbuddy_url = b.get("buildbuddy_url")
-        buildbuddy_line = (
-            f'<br><a href="{buildbuddy_url}">BuildBuddy</a>' if buildbuddy_url else ""
-        )
+        buildbuddy_line = f'<br><a href="{buildbuddy_url}">BuildBuddy</a>' if buildbuddy_url else ""
 
         cell = f"<code>{b['build_line']}</code><br>{info_line}{buildbuddy_line}"
 
@@ -703,11 +686,7 @@ def render_hit_rate_trend(rows: list[dict[str, Any]], output_path: Path) -> None
     )
 
     for config, group in frame.groupby("config"):
-        customdata = (
-            group[["job_run_url", "runner_name", "targets"]]
-            .fillna("(unknown)")
-            .to_numpy()
-        )
+        customdata = group[["job_run_url", "runner_name", "targets"]].fillna("(unknown)").to_numpy()
         figure.add_trace(
             go.Scatter(
                 x=group["start_ts"],
@@ -1056,11 +1035,7 @@ def _job_entries_from_json(input_path: Path) -> list[dict[str, Any]]:
     jobs: list[dict[str, Any]] = []
 
     for info in entries:
-        if (
-            not isinstance(info, dict)
-            or not isinstance(info.get("job"), dict)
-            or "job_url" not in info["job"]
-        ):
+        if not isinstance(info, dict) or not isinstance(info.get("job"), dict) or "job_url" not in info["job"]:
             continue
 
         job = info["job"]
@@ -1087,11 +1062,7 @@ def _job_entries_from_parquet(
 
     table = pq.read_table(input_path, columns=columns)
     urls = table.column(url_column).to_pylist()
-    runner_names = (
-        table.column(runner_column).to_pylist()
-        if has_runner_column
-        else [None] * len(urls)
-    )
+    runner_names = table.column(runner_column).to_pylist() if has_runner_column else [None] * len(urls)
 
     return [
         {"job_url": url, "runner_name": runner_name}
@@ -1121,9 +1092,7 @@ def resolve_job_entries(input_arg: str) -> list[dict[str, Any]]:
         )
 
     return (
-        _job_entries_from_parquet(input_path)
-        if input_path.suffix == ".parquet"
-        else _job_entries_from_json(input_path)
+        _job_entries_from_parquet(input_path) if input_path.suffix == ".parquet" else _job_entries_from_json(input_path)
     )
 
 
@@ -1173,11 +1142,7 @@ def resolve_job_urls(input_arg: str) -> list[str]:
             msg,
         )
 
-    return (
-        _job_urls_from_parquet(input_path)
-        if input_path.suffix == ".parquet"
-        else _job_urls_from_json(input_path)
-    )
+    return _job_urls_from_parquet(input_path) if input_path.suffix == ".parquet" else _job_urls_from_json(input_path)
 
 
 def process_input(
@@ -1227,8 +1192,7 @@ def process_input(
 if __name__ == "__main__":
     if len(sys.argv) not in (2, 3):
         print(
-            f"Usage: {sys.argv[0]} "
-            "<job-run-url | json-file | parquet-file> [output-dir]",
+            f"Usage: {sys.argv[0]} <job-run-url | json-file | parquet-file> [output-dir]",
         )
         sys.exit(1)
 

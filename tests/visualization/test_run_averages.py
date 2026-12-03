@@ -58,11 +58,7 @@ def _selection(tmp_path: Path, urls: list[str | None]) -> str:
         selected.extend(
             [{**row, "workflow_run_url": url} for row in (matches or rows[:1])],
         )
-    table = (
-        pa.Table.from_pylist(selected, schema=cache.schema)
-        if selected
-        else cache.slice(0, 0)
-    )
+    table = pa.Table.from_pylist(selected, schema=cache.schema) if selected else cache.slice(0, 0)
     pq.write_table(table, path)
     return f"run-urls-file={path}"
 
@@ -80,13 +76,19 @@ def _completed(run_id: str, *, attempt: int = 1) -> dict[str, object]:
 
 @pytest.mark.parametrize("individual", [True, False])
 def test_batch_writes_summary_and_optional_individual_pages(
-    tmp_path: Path, *, individual: bool,
+    tmp_path: Path,
+    *,
+    individual: bool,
 ) -> None:
     """Repeated URLs do not multiply samples or per-run output."""
     _write_cache(tmp_path / "cache", [_completed("100"), _completed("200")])
     selection = _selection(tmp_path, [RUN_URL, RUN_URL, RUN_URL.replace("100", "200")])
     result = _visualize(
-        tmp_path, "-p", selection, "-p", f"individual-html={str(individual).lower()}",
+        tmp_path,
+        "-p",
+        selection,
+        "-p",
+        f"individual-html={str(individual).lower()}",
     )
 
     assert result.exit_code == 0, (result.output, result.exception)
@@ -96,9 +98,7 @@ def test_batch_writes_summary_and_optional_individual_pages(
     assert "2 run attempts" in content
     assert "waiting for runner" in content
     assert "total (paired samples)" in content
-    assert len(list((tmp_path / "out").rglob("run-*-attempt-*.html"))) == (
-        2 if individual else 0
-    )
+    assert len(list((tmp_path / "out").rglob("run-*-attempt-*.html"))) == (2 if individual else 0)
     runs_dir = pages[0].parent / "runs"
     assert runs_dir.exists() is individual
     if individual:
@@ -106,9 +106,7 @@ def test_batch_writes_summary_and_optional_individual_pages(
             "run-100-attempt-1.html",
             "run-200-attempt-1.html",
         }
-    assert (
-        pq.read_table(tmp_path / "out" / "workflow-job-durations.parquet").num_rows == 2
-    )
+    assert pq.read_table(tmp_path / "out" / "workflow-job-durations.parquet").num_rows == 2
 
 
 def test_batch_defaults_to_individual_pages(tmp_path: Path) -> None:
@@ -125,7 +123,8 @@ def test_selection_resolves_latest_explicit_and_overlapping_attempts() -> None:
         [_completed("100"), _completed("100", attempt=2), _completed("200")],
     )
     selected = select_attempts(
-        table, [RUN_URL, f"{RUN_URL}/attempts/2", f"{RUN_URL}/attempts/1"],
+        table,
+        [RUN_URL, f"{RUN_URL}/attempts/2", f"{RUN_URL}/attempts/1"],
     )
 
     assert selected.num_rows == 2
@@ -136,7 +135,8 @@ def test_averages_exclude_incomplete_and_missing_timings_per_metric() -> None:
     """Missing waits are not zero; failed jobs are not mixed with successes."""
     second = _completed("200")
     second.update(
-        job_started_at="2026-11-04T19:04:00Z", job_completed_at="2026-11-04T19:24:00Z",
+        job_started_at="2026-11-04T19:04:00Z",
+        job_completed_at="2026-11-04T19:24:00Z",
     )
     unknown_wait = _completed("300")
     unknown_wait["job_created_at"] = None
@@ -148,7 +148,8 @@ def test_averages_exclude_incomplete_and_missing_timings_per_metric() -> None:
     skipped["job_conclusion"] = "skipped"
     invalid = _completed("700")
     invalid.update(
-        job_started_at="2026-11-04T18:00:00Z", job_completed_at="2026-11-04T17:00:00Z",
+        job_started_at="2026-11-04T18:00:00Z",
+        job_completed_at="2026-11-04T17:00:00Z",
     )
     summary = job_averages(
         pa.Table.from_pylist(
@@ -164,6 +165,7 @@ def test_averages_exclude_incomplete_and_missing_timings_per_metric() -> None:
         ),
     ).droplevel(["host", "owner", "repo", "workflow_file"])
     success = summary.loc[("Build / compile", "success")]
+    assert isinstance(success, pd.Series)
 
     assert success[("queue_min", "mean")] == 3
     assert success[("queue_min", "median")] == 3
@@ -176,9 +178,9 @@ def test_averages_exclude_incomplete_and_missing_timings_per_metric() -> None:
     assert summary.loc[("Build / compile", "failure"), ("dur_min", "count")] == 1
     assert len(summary) == 2
     figure = average_figure(summary, "nightly", 7)
-    assert list(figure.data[0].x) == [2, 3]
-    assert list(figure.data[2].x) == [12, 18]
-    assert figure.layout.barmode == "stack"
+    assert list(figure.data[0].x) == [2, 3]  # pyrefly: ignore[missing-attribute]
+    assert list(figure.data[2].x) == [12, 18]  # pyrefly: ignore[missing-attribute]
+    assert figure.layout.barmode == "stack"  # pyrefly: ignore[missing-attribute]
 
 
 def test_averages_use_utc_elapsed_time_across_dst() -> None:
@@ -232,7 +234,8 @@ def test_workflow_directories_group_averages_with_their_own_runs(
 
 @pytest.mark.parametrize("urls", [[], [None], [""], ["https://example.com/pull/1"]])
 def test_batch_rejects_invalid_selection(
-    tmp_path: Path, urls: list[str | None],
+    tmp_path: Path,
+    urls: list[str | None],
 ) -> None:
     _write_cache(tmp_path / "cache")
     result = _visualize(tmp_path, "-p", _selection(tmp_path, urls))
@@ -252,7 +255,8 @@ def test_batch_rejects_missing_column(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("extra", ["individual-html=maybe", f"run-url={RUN_URL}"])
 def test_batch_rejects_conflicting_or_invalid_options(
-    tmp_path: Path, extra: str,
+    tmp_path: Path,
+    extra: str,
 ) -> None:
     _write_cache(tmp_path / "cache")
     result = _visualize(tmp_path, "-p", _selection(tmp_path, [RUN_URL]), "-p", extra)
@@ -337,7 +341,8 @@ def test_selection_missing_file_is_reported(tmp_path: Path) -> None:
 def test_zero_duration_is_a_valid_sample() -> None:
     row = _completed("100")
     row.update(
-        job_started_at=row["job_created_at"], job_completed_at=row["job_created_at"],
+        job_started_at=row["job_created_at"],
+        job_completed_at=row["job_created_at"],
     )
     summary = job_averages(pa.Table.from_pylist([row]))
 
@@ -347,7 +352,8 @@ def test_zero_duration_is_a_valid_sample() -> None:
 
 
 def test_batch_uses_supplied_job_data_without_any_cache(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A standalone Parquet file is sufficient and its durations are the source of truth."""
     path = tmp_path / "jobs.parquet"
